@@ -226,6 +226,8 @@ Try agents, allowed models and MCP together: `python examples/agents_and_mcp.py`
 | Budgets before the call | ✅ in your process, no proxy | ✅ at the proxy | — | — |
 | Subscription plans valued at list price | ✅ | not built in, as far as we know | not built in, as far as we know | — |
 | Cost per accepted result + model advice | ✅ | — | via traces and scores | — |
+| Cost per agent, agents ask their budget (MCP) | ✅ | — | via traces | — |
+| Allowed models before the call | ✅ in your process | ✅ at the proxy | — | — |
 | Stores prompts / answers | never | configurable | yes (it's the point) | no |
 | Dependencies | none | several | several | some |
 
@@ -241,6 +243,7 @@ Everything is optional and comes from environment variables (see `.env.example`)
 | `GIUGGIAI_METER_DB` | `~/.local/share/giuggiai-meter/usage.db` | the private SQLite file |
 | `GIUGGIAI_METER_PRICES` | `~/.config/giuggiai-meter/prices.json` | your price list (`giuggiai-meter init` creates it) |
 | `GIUGGIAI_METER_SOURCE` | empty | optional label of the service that logs (the hostname is never recorded) |
+| `GIUGGIAI_METER_AGENT` | — | agent label for every call of the process (overridden by `gm.agent(...)` and `agent=`) |
 | `GIUGGIAI_METER_BUDGETS` | `~/.config/giuggiai-meter/budgets.json` | budgets and plans (optional) |
 | `GIUGGIAI_METER_UNIT` | — | unit of work for every call of the process (e.g. a job id) |
 | `GIUGGIAI_METER_BUDGETS_FAIL` | `open` | `closed`: block every call while no budget can be applied (budgets file unreadable, or the ingest server unreachable with no budget known) |
