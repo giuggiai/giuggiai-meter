@@ -149,6 +149,61 @@ Exit code 0 = all ok, 1 = a budget is in warning (or will run out before its per
 put it in cron or CI. `giuggiai-meter report --html report.html --budgets budgets.json` adds budgets, forecast, plans
 and cost per result to the monthly report. Try it: `python examples/plans_and_forecast.py`.
 
+### 5. Agents: who spent it, and what did it get done?
+
+```python
+with gm.agent("researcher"):                 # every call in the block is labelled with the agent
+    with gm.unit("ticket-4812"):
+        client.messages.create(...)
+gm.outcome("ticket-4812", accepted=True)
+client = gm.wrap(Anthropic(), project="support", agent="replier")   # or once, on the client
+```
+
+```bash
+giuggiai-meter agents                        # per agent: calls, cost, units, accepted, cost per accepted result
+giuggiai-meter report --by agent             # also --by model / provider
+```
+
+Cost per accepted result = everything the agent spent ÷ the units it worked on that were accepted. The agent is stored
+in the `source` column, so a budget for one agent is just `{"match": {"agent": "researcher"}, "limit": 20, ...}`.
+Precedence: `source=` / `agent=` on the call or client, then the innermost `gm.agent(...)`, then `GIUGGIAI_METER_AGENT`,
+then `GIUGGIAI_METER_SOURCE`.
+
+### 6. Allowed models: no surprise model on the bill
+
+```json
+{"models": {"allow": ["gpt-small", "claude-haiku-*"], "deny": ["*-preview"], "mode": "block"},
+ "budgets": [...]}
+```
+
+With `mode: block` a wrapped call on a model outside the list raises `gm.BudgetExceeded` before reaching the provider
+(`gm.check` returns `action="block"`); `mode: warn` lets it through with a warning. Patterns are shell-style.
+
+### 7. Image generation
+
+`client.images.generate(...)` / `.edit(...)` on a wrapped OpenAI client records the number of images (and the tokens,
+for token-priced image models). Other image APIs: `gm.log_image("covers", model="my-image-model", images=4)`.
+Price per picture with `"per_image"` in the price list: `{"model": "my-image-model", "per_image": 0.04, "effective_from": "2026-01-01"}`.
+
+### 8. Cost centers: the CSV finance asks for
+
+```bash
+giuggiai-meter export --month 2026-12 --centers centers.json   # {"shop-*": "Sales", "lab": "R&D"}
+```
+
+One row per cost center (`cost_center,projects,calls,cost_usd`), built from the monthly report: the column total is the
+report total. Unmapped projects go to `unassigned`. The map can also live in the budgets file as `"cost_centers"`.
+
+### 9. MCP: let the agent ask how much is left
+
+```json
+{"mcpServers": {"giuggiai-meter": {"command": "giuggiai-meter", "args": ["mcp"]}}}
+```
+
+A read-only MCP server on stdio, with no dependency: `spend` (calls and cost per project / agent / period),
+`budget_left` (what the budgets say about the next call) and `top_models` (the models that cost most this month).
+Agents built with Claude, OpenAI or any MCP client can check their own budget before a long task.
+
 ## How it works
 
 <p align="center">
@@ -204,7 +259,7 @@ The prices shipped in `examples/` are **placeholders**: copy the real ones from 
 
 ## Known limitations
 
-What 0.2.1 does not do yet, so you can plan around it:
+What 0.3.0 does not do yet, so you can plan around it:
 
 - **Costs are list prices.** Long-context price tiers, batch discounts and per-request tool charges (web search and similar) are not modelled; Anthropic cache writes with a 1-hour TTL are priced with the single `cache_write` price. Reconciliation with the bill is where these differences show up.
 - **The monthly report counts subscription calls as cost.** `report` and `reconcile` price every row; use `plans` to see the subscription share (budgets already count those calls 0).
@@ -215,7 +270,7 @@ What 0.2.1 does not do yet, so you can plan around it:
 - **Remote hosts.** A budget check over the ingest costs one HTTP round trip per call (2 s timeout; after a network failure the server is skipped for 30 s and the fail mode applies). Rows a host could not send to the ingest stay in its local database and are not forwarded: the server does not see that spend.
 - **Fresh databases.** A database file that does not exist reads as zero spend, also for `fail: closed`: check `GIUGGIAI_METER_DB` with `giuggiai-meter status` after installing.
 - **Not atomic.** With N calls in flight at once, a budget can be overshot by up to N call estimates.
-- **Not recorded:** batches and embeddings (log them by hand with `gm.log_usage`).
+- **Not recorded:** batches, embeddings and image streams (log them by hand with `gm.log_usage` / `gm.log_image`).
 - **Price lists.** An entry without `effective_from` makes the whole list unreadable (the fail modes apply); `status` exits with 1 both for a warning and for a missing price list.
 
 ## For AI assistants

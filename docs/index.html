@@ -71,6 +71,18 @@ from openai import OpenAI
 client = gm.wrap(OpenAI(), project="support-bot")</pre>
 <p>Works with OpenAI, Azure OpenAI, Anthropic, Google Gemini, xAI Grok, DeepSeek, Alibaba Qwen, Mistral, Cohere, AWS Bedrock, Ollama, Groq, Together, Fireworks, OpenRouter, Perplexity, Moonshot Kimi, Zhipu GLM. <a href="https://github.com/giuggiai/giuggiai-meter/blob/main/docs/providers.md">Full table</a>.</p>
 
+<h2>New in 0.3: built for AI agents</h2>
+<div class="grid">
+<div class="card"><b>Cost per agent</b>Which agent spent it, and the cost of each accepted result.</div>
+<div class="card"><b>Agents ask via MCP</b><code>giuggiai-meter mcp</code>: spend and budget left, read only.</div>
+<div class="card"><b>Allowed models</b>A call on a model outside your list never reaches the provider.</div>
+<div class="card"><b>Images and cost centers</b>Image generation priced per picture; a CSV per cost center for finance.</div>
+</div>
+<pre>with gm.agent("researcher"):
+    client.messages.create(...)
+
+giuggiai-meter agents        # cost per accepted result, per agent</pre>
+
 <h2>How it works</h2>
 <img src="assets/how-it-works.png" alt="How it works: wrap your client, one row per call with tokens only, report and reconcile" loading="lazy">
 

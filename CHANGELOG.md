@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-10
+
+Built from running the meter on a fleet of 40+ AI agents since June 2026: the questions that kept coming up were
+*which agent spent it*, *what did it get done*, *who let that model in* and *how do I hand this to finance*.
+
+### Added
+- **Agents**: `gm.agent("name")` labels every call in a block; `agent=` on `wrap` and `log_usage`;
+  `GIUGGIAI_METER_AGENT`. Budgets can target one agent with `match.agent`. `giuggiai-meter agents` gives calls, cost,
+  units, accepted units and **cost per accepted result** per agent; `report --by agent|model|provider`.
+- **Image generation**: `client.images.generate` / `.edit` are recorded with the number of images (and tokens when the
+  API reports them); `gm.log_image(...)` for other APIs; `per_image` prices.
+- **Allowed models**: `models.allow` / `models.deny` in the budgets file block (or warn about) a call before it runs.
+- **Cost centers**: `giuggiai-meter export --centers FILE` (or `cost_centers` in the budgets file) writes a CSV per
+  cost center whose total equals the report total.
+- **MCP server**: `giuggiai-meter mcp`, read only, stdio, no dependency: tools `spend`, `budget_left`, `top_models`.
+
+### Changed
+- Database schema 3: one additive column, `images` (0.2 keeps reading and writing a migrated database).
+- The label of a call (`source`) now also comes from the innermost `gm.agent` block and `GIUGGIAI_METER_AGENT`;
+  an explicit `source=` still wins and `GIUGGIAI_METER_SOURCE` stays the fallback.
+
 ## [0.2.1] - 2026-10-26
 
 Budgets could be bypassed in ordinary use. 0.2.1 closes those paths; no API is removed and the database schema is
