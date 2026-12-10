@@ -2,7 +2,7 @@
 
   init       [--path FILE]                                  create the price list from the bundled EXAMPLE (never overwrites)
   demo       [--out FILE]                                   fake data in a temporary database -> giuggiai-meter-demo.html
-  report     --month YYYY-MM [--csv | --html FILE] [--official Provider=USD ...]   cost per project and provider
+  report     --month YYYY-MM [--by project|model|agent|provider] [--csv | --html FILE] [--official Provider=USD ...]
   reconcile  --month YYYY-MM --official Provider=USD ...   computed vs official monthly cost per provider
   ingest     [--host 127.0.0.1] [--port 8788]              HTTP ingest server (needs GIUGGIAI_METER_TOKEN)
   log        --slug S --provider P --model M --input N --output N    record one call by hand (tests, scripts)
@@ -11,6 +11,9 @@
   units      [--kind K] [--month YYYY-MM] [--csv]           cost per unit of work and per accepted unit
   plans      [--month YYYY-MM] [--budgets FILE]             subscription plans: list-price value vs monthly fee
   migrate    [--db FILE]                                    upgrade the database schema (additive, safe to repeat)
+  agents     [--month YYYY-MM] [--csv]                      cost per agent and per accepted result
+  export     --month YYYY-MM [--centers FILE]               CSV per cost center for finance (chargeback)
+  mcp                                                       MCP server on stdio: spend, budget_left, top_models
 """
 from __future__ import annotations
 
@@ -192,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--month", default=this_month)
     r = sub.add_parser("report", help="cost per project and provider")
     r.add_argument("--month", default=this_month)
+    r.add_argument("--by", choices=["project", "model", "agent", "provider"], default="project",
+                   help="group the table / CSV by project (default), model, agent or provider")
     fmt = r.add_mutually_exclusive_group()
     fmt.add_argument("--csv", action="store_true")
     fmt.add_argument("--html", metavar="FILE", help="write a self-contained HTML report to FILE")
@@ -232,6 +237,15 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--prices")
     mg = sub.add_parser("migrate", help="upgrade the database schema (additive, safe to repeat)")
     mg.add_argument("--db")
+    ag = sub.add_parser("agents", help="cost per agent and per accepted result")
+    ag.add_argument("--month")
+    ag.add_argument("--csv", action="store_true")
+    ag.add_argument("--prices")
+    ex = sub.add_parser("export", help="CSV per cost center (chargeback)")
+    ex.add_argument("--month", default=this_month)
+    ex.add_argument("--prices")
+    ex.add_argument("--centers", help="JSON file {project or pattern: cost center} (default: cost_centers in the budgets file)")
+    sub.add_parser("mcp", help="MCP server on stdio (spend, budget_left, top_models)")
     a = ap.parse_args(argv)
 
     if a.cmd == "init":
@@ -285,6 +299,29 @@ def main(argv: list[str] | None = None) -> int:
 
         print(R.to_table(R.plans(a.month, idx, a.budgets or B.budgets_path())))
         return 0
+    if a.cmd == "mcp":
+        from .mcp import serve as mcp_serve
+
+        return mcp_serve()
+    if a.cmd in ("agents", "export"):
+        try:
+            idx = P.load(a.prices)
+        except FileNotFoundError as e:
+            raise SystemExit(f"price list not found: {e.filename} (run `giuggiai-meter init` to create one)") from None
+        if a.cmd == "agents":
+            rows = R.by_agent(idx, month=a.month)
+            print(R.to_csv(rows) if a.csv else R.to_table(rows))
+            return 0
+        centers = None
+        if a.centers:
+            try:
+                centers = json.loads(Path(a.centers).expanduser().read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                raise SystemExit(f"cost centers file unreadable: {e}") from None
+            if not isinstance(centers, dict):
+                raise SystemExit("cost centers file must be a JSON object {project or pattern: cost center}")
+        sys.stdout.write(R.export(a.month, idx, centers=centers))
+        return 0
     if a.cmd == "ingest":
         from .ingest import serve
         serve(a.host, a.port)
@@ -301,7 +338,8 @@ def main(argv: list[str] | None = None) -> int:
             gov = governance_for(a.month, idx, a.budgets) if a.budgets else None
             print(_write(a.html, R.to_html(rows, a.month, rec, R.unpriced(a.month, idx), governance=gov)))
         else:
-            print(R.to_csv(rows) if a.csv else R.to_table(rows))
+            out = rows if a.by == "project" else R.monthly(a.month, idx, by=a.by)
+            print(R.to_csv(out) if a.csv else R.to_table(out))
         return 0
     print(R.to_table(R.reconcile(rows, official)))
     return 0

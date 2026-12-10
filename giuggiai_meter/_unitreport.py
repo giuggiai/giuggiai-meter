@@ -15,7 +15,7 @@ def units(price_idx: dict, db: str | None = None, kind: str | None = None, month
     from . import connect
 
     q = ("SELECT u.unit_id, COALESCE(u.unit_kind, o.unit_kind), u.provider, u.model, u.log_time, u.input_tokens, "
-         "u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens, o.accepted FROM usage u "
+         "u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens, o.accepted, u.images FROM usage u "
          "LEFT JOIN outcomes o ON o.unit_id = u.unit_id WHERE u.unit_id IS NOT NULL")
     args: list = []
     if month:
@@ -24,10 +24,11 @@ def units(price_idx: dict, db: str | None = None, kind: str | None = None, month
     with contextlib.closing(connect(db)) as c:
         rows = c.execute(q, args).fetchall()
     per_unit: dict[str, dict] = {}
-    for uid, k, prov, model, t, it, ot, cw, cr, acc in rows:
+    for uid, k, prov, model, t, it, ot, cw, cr, acc, img in rows:
         u = per_unit.setdefault(uid, {"kind": None, "by_model": defaultdict(float), "cost": 0.0, "accepted": acc})
         u["kind"] = u["kind"] or k
-        cost = P.cost(P.pick(price_idx, model, (t or "")[:10], prov), it or 0, ot or 0, cw or 0, cr or 0)
+        cost = P.cost(P.pick(price_idx, model, (t or "")[:10], prov), it or 0, ot or 0, cw or 0, cr or 0,
+                      img or 0)
         u["cost"] += cost
         u["by_model"][model or "?"] += cost
     agg: dict[tuple, dict] = defaultdict(lambda: {"units": 0, "with_outcome": 0, "accepted": 0, "cost": 0.0})

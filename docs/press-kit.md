@@ -9,6 +9,7 @@ Everything you need to talk about giuggiai-meter correctly: in a post, a video, 
 Every AI provider sends one bill per account, so nobody knows which project spent what.
 giuggiai-meter adds one line to your code: from then on every call is recorded with its project, model and tokens — never the text.
 At the end of the month you get a cost report per project and a check against the official totals of each provider console.
+Since 0.3 it also tells you which agent spent it and what each accepted result cost, and agents can ask their remaining budget through MCP.
 Open source (MIT), zero dependencies, works with OpenAI, Anthropic, Gemini, Grok, DeepSeek, Qwen, Mistral and more.
 
 ## Benefits (use these words)
@@ -17,6 +18,8 @@ Open source (MIT), zero dependencies, works with OpenAI, Anthropic, Gemini, Grok
 - One line of code, every major provider.
 - Tokens, never text: prompts stay private.
 - Zero dependencies, nothing to operate.
+- Cost per agent and per accepted result: which agent spent it, and what it got done (0.3).
+- Agents can ask their own budget through MCP before a long task (0.3).
 
 ## Verified facts
 See [`llms.txt`](../llms.txt). Only claim what is listed there.

@@ -149,7 +149,41 @@ def parse(data: dict) -> dict:
             raise BudgetError("every plan needs an id")
         plans.append({"id": str(p["id"]), "monthly_fee": float(p.get("monthly_fee") or 0),
                       "currency": str(p.get("currency") or cur).upper(), "match": dict(p.get("match") or {})})
-    return {"currency": cur, "fx": fx, "budgets": out, "plans": plans}
+    return {"currency": cur, "fx": fx, "budgets": out, "plans": plans, "models": _parse_models(data.get("models"))}
+
+
+def _parse_models(m) -> dict | None:
+    """Allowed models: {"allow": [patterns], "deny": [patterns], "mode": "block" | "warn"} or None (every model)."""
+    if m is None:
+        return None
+    if not isinstance(m, dict):
+        raise BudgetError("models must be an object with allow / deny lists")
+    allow, deny = m.get("allow"), m.get("deny") or []
+    if allow is not None and (not isinstance(allow, list) or not all(isinstance(x, str) for x in allow)):
+        raise BudgetError("models.allow must be a list of model patterns")
+    if not isinstance(deny, list) or not all(isinstance(x, str) for x in deny):
+        raise BudgetError("models.deny must be a list of model patterns")
+    mode = m.get("mode", "block")
+    if mode not in ("block", "warn"):
+        raise BudgetError("models.mode must be block or warn")
+    return {"allow": allow, "deny": deny, "mode": mode}
+
+
+def model_policy(cfg: dict, model) -> Decision | None:
+    """Decision of the allowed-models list for `model`, or None when the model is allowed (or there is no list).
+    A call whose model is unknown (None) is never blocked by the list: there is nothing to compare."""
+    m = cfg.get("models")
+    if not m or not model:
+        return None
+    name = str(model)
+    denied = any(fnmatch.fnmatchcase(name, p) for p in m["deny"])
+    allowed = m["allow"] is None or any(fnmatch.fnmatchcase(name, p) for p in m["allow"])
+    if allowed and not denied:
+        return None
+    why = f"model {name!r} is " + ("denied" if denied else "not in the allowed models")
+    if m["mode"] == "warn":
+        return Decision(True, "warn", model, currency=cfg["currency"], reason=why)
+    return Decision(False, "block", model, currency=cfg["currency"], reason=why, fail="closed")
 
 
 _CFG_CACHE: dict[str, tuple] = {}
@@ -216,9 +250,12 @@ def _prices(prices) -> dict:
 
 
 def matches(match: dict, row: dict) -> bool:
-    """True when every pattern in `match` matches the row ({project, source, provider, model})."""
-    for k in _MATCH_KEYS:
+    """True when every pattern in `match` matches the row ({project, source, provider, model}).
+    `agent` is another name for `source` (agents are recorded in the source column)."""
+    for k in _MATCH_KEYS + ("agent",):
         pat = match.get(k)
+        if k == "agent":
+            k = "source"
         if pat is None or pat == "*":
             continue
         val = row.get(k)
@@ -283,10 +320,11 @@ class Ledger:
                         self._reset()
                 self.file_id = fid
                 billing = "billing" if "billing" in cols else "NULL"
+                images = "images" if "images" in cols else "0"
                 top = c.execute("SELECT rowid, request_id FROM usage ORDER BY rowid DESC LIMIT 1").fetchone()
                 rows = c.execute(
                     f"SELECT rowid, log_time, slug, source, provider, model, input_tokens, output_tokens, "
-                    f"cache_creation_tokens, cache_read_tokens, {billing}, request_id FROM usage "
+                    f"cache_creation_tokens, cache_read_tokens, {billing}, request_id, {images} FROM usage "
                     f"WHERE rowid > ? AND rowid <= ? AND log_time >= ? ORDER BY rowid",
                     (self.last_rowid, top[0] if top else 0, self.min_day)).fetchall()
             finally:
@@ -294,7 +332,7 @@ class Ledger:
             budgets, plans = self.cfg["budgets"], self.cfg["plans"]
             if top:
                 self.last_rowid, self.last_request_id = top
-            for _rid, t, slug, src, prov, model, it, ot, cw, cr, bill, _req in rows:
+            for _rid, t, slug, src, prov, model, it, ot, cw, cr, bill, _req, img in rows:
                 row = {"project": slug, "source": src, "provider": prov, "model": model, "billing": bill}
                 hit = [b for b in budgets if matches(b["match"], row)]
                 if not hit:
@@ -304,7 +342,7 @@ class Ledger:
                     amount = 0.0
                 else:
                     price = P.pick(self.idx, model, day, prov)
-                    amount = to_currency(P.cost(price, it or 0, ot or 0, cw or 0, cr or 0), self.cfg)
+                    amount = to_currency(P.cost(price, it or 0, ot or 0, cw or 0, cr or 0, img or 0), self.cfg)
                     if not price:
                         for b in hit:
                             self.unpriced[b["id"]] += 1
@@ -404,10 +442,13 @@ def check(project, model=None, provider=None, source=None, estimate_usd=0.0, inp
         return cfg
     stale = cfg.get("_stale", "")
     cur = cfg["currency"]
+    policy = model_policy(cfg, model)
+    if policy is not None and policy.action == "block":
+        return policy
     row = attribution(project, model, provider, source)
     hit = [b for b in cfg["budgets"] if matches(b["match"], row)]
     if not hit:
-        return Decision(True, "allow", model, currency=cur, reason="no budget applies")
+        return policy or Decision(True, "allow", model, currency=cur, reason="no budget applies")
     today = today or datetime.date.today()
     try:
         idx = _prices(prices)
@@ -419,6 +460,8 @@ def check(project, model=None, provider=None, source=None, estimate_usd=0.0, inp
         return fail_decision(hit, model, cur, f"spend unavailable ({type(e).__name__}){stale}")
     if unpriced:
         decisions += unpriced
+    if policy is not None:
+        decisions.append(policy)
     d = max(decisions, key=lambda d: (_SEVERITY[d.action], -(d.remaining if d.remaining is not None else 0)))
     if stale:
         d.reason = (d.reason or d.action) + stale
@@ -431,8 +474,10 @@ def attribution(project, model=None, provider=None, source=None) -> dict:
     from .providers import from_model, normalize
 
     prov = normalize(provider) if provider else from_model(model)
-    src = os.environ.get("GIUGGIAI_METER_SOURCE") if source is None else source  # "" = explicitly no source
-    return {"project": project, "source": src or None, "provider": prov, "model": model}
+    from ._agents import resolve_source
+
+    src = resolve_source(source)  # explicit > gm.agent block > $GIUGGIAI_METER_AGENT > $GIUGGIAI_METER_SOURCE; "" = none
+    return {"project": project, "source": src, "provider": prov, "model": model}
 
 
 _UNPRICED_WARNED: set = set()

@@ -60,15 +60,16 @@ def report(month: str, price_idx: dict, config, db: str | None = None) -> list[d
     agg: dict[str, dict] = defaultdict(lambda: {"calls": 0, "list_usd": 0.0})
     with contextlib.closing(connect(db)) as c:
         rows = c.execute("SELECT slug, source, provider, model, log_time, input_tokens, output_tokens, "
-                         "cache_creation_tokens, cache_read_tokens, billing FROM usage WHERE substr(log_time, 1, 7) = ?",
+                         "cache_creation_tokens, cache_read_tokens, billing, images FROM usage WHERE substr(log_time, 1, 7) = ?",
                          (month,)).fetchall()
-    for slug, src, prov, model, t, it, ot, cw, cr, bill in rows:
+    for slug, src, prov, model, t, it, ot, cw, cr, bill, img in rows:
         b = billing_for({"project": slug, "source": src, "provider": prov, "model": model, "billing": bill}, cfg["plans"])
         if not b.startswith("subscription:"):
             continue
         a = agg[b.split(":", 1)[1]]
         a["calls"] += 1
-        a["list_usd"] += P.cost(P.pick(price_idx, model, (t or "")[:10], prov), it or 0, ot or 0, cw or 0, cr or 0)
+        a["list_usd"] += P.cost(P.pick(price_idx, model, (t or "")[:10], prov), it or 0, ot or 0, cw or 0, cr or 0,
+                                  img or 0)
     out = []
     for pid in sorted(set(plans) | set(agg)):
         p, a = plans.get(pid, {"monthly_fee": 0.0, "currency": cfg["currency"]}), agg.get(pid, {"calls": 0, "list_usd": 0.0})

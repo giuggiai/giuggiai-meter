@@ -3,7 +3,10 @@
 File format (see examples/prices.example.json):
 
     [{"model": "my-model", "provider": "OpenAI", "input": 1.0, "output": 2.0,
-      "cache_write": 0, "cache_read": 0.1, "effective_from": "2026-01-01"}]
+      "cache_write": 0, "cache_read": 0.1, "effective_from": "2026-01-01"},
+     {"model": "my-image-model", "per_image": 0.04, "effective_from": "2026-01-01"}]
+
+`per_image` (USD per generated image) prices image generation calls recorded with `images=N` (gm.log_image).
 
 The file may also be an object {"_note": "...", "prices": [ ...entries... ]}; keys starting with "_" are comments.
 The entry used for a call is the latest one with effective_from <= the call date (calls older than the
@@ -86,10 +89,12 @@ def pick(idx: dict, model: str | None, date_str: str, provider: str | None = Non
     return chosen or (cands[0] if cands else None)
 
 
-def cost(price: dict | None, input_tokens: int, output_tokens: int, cache_write: int = 0, cache_read: int = 0) -> float:
-    """Cost in USD of one call (0.0 when the model has no price)."""
+def cost(price: dict | None, input_tokens: int, output_tokens: int, cache_write: int = 0, cache_read: int = 0,
+         images: int = 0) -> float:
+    """Cost in USD of one call (0.0 when the model has no price). `images` are priced with `per_image` (USD each)."""
     if not price:
         return 0.0
     usd = (input_tokens * (price.get("input") or 0) + output_tokens * (price.get("output") or 0)
            + cache_write * (price.get("cache_write") or 0) + cache_read * (price.get("cache_read") or 0)) / 1e6
+    usd += (images or 0) * (price.get("per_image") or 0)
     return round(usd, 6)
