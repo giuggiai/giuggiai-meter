@@ -18,6 +18,10 @@
   <a href="https://giuggiai.github.io/giuggiai-meter/"><img src="https://img.shields.io/badge/docs-website-5BB4D9" alt="Documentation website"></a>
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/terminal.gif" alt="giuggiai-meter in the terminal: agents, cost-center export, MCP budget check" width="100%">
+</p>
+
 ---
 
 ## Why
@@ -36,6 +40,10 @@ At the end of the month nobody can answer *“how much did each project cost?”
 - 🔒 **Tokens, never text** — prompts and answers are never stored. One private SQLite file on your machine.
 - 🛟 **It can't break your app** — metering errors are swallowed and logged, never raised.
 - 📦 **Zero dependencies** — pure Python standard library, 3.10+.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/reconcile.png" alt="The month closed against the real bill, per provider" width="100%">
+</p>
 
 ## See it in 60 seconds
 
@@ -88,6 +96,11 @@ Counting is half the job. With agents running unattended, you also want the mete
 Everything below is optional and lives in one JSON file: [`examples/budgets.example.json`](examples/budgets.example.json).
 
 ### 1. Budgets: decide before the call
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/budgets.png" alt="Budgets before the call: allow, warn, degrade to a cheaper model, block" width="100%">
+</p>
+
 
 ```python
 client = gm.wrap(OpenAI(), project="research", source="agents/researcher", budgets=True)  # ~/.config/giuggiai-meter/budgets.json
@@ -152,6 +165,11 @@ and cost per result to the monthly report. Try it: `python examples/plans_and_fo
 
 ### 5. Agents: who spent it, and what did it get done?
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/agents.png" alt="Cost per agent and cost per accepted result" width="100%">
+</p>
+
+
 ```python
 with gm.agent("researcher"):                 # every call in the block is labelled with the agent
     with gm.unit("ticket-4812"):
@@ -172,6 +190,11 @@ then `GIUGGIAI_METER_SOURCE`.
 
 ### 6. Allowed models: no surprise model on the bill
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/models.png" alt="Allowed models: a call on a model outside the list is stopped in your process" width="100%">
+</p>
+
+
 ```json
 {"models": {"allow": ["gpt-small", "claude-haiku-*"], "deny": ["*-preview"], "mode": "block"},
  "budgets": [...]}
@@ -182,11 +205,21 @@ With `mode: block` a wrapped call on a model outside the list raises `gm.BudgetE
 
 ### 7. Image generation
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/images.png" alt="Image generation priced per picture" width="100%">
+</p>
+
+
 `client.images.generate(...)` / `.edit(...)` on a wrapped OpenAI client records the number of images (and the tokens,
 for token-priced image models). Other image APIs: `gm.log_image("covers", model="my-image-model", images=4)`.
 Price per picture with `"per_image"` in the price list: `{"model": "my-image-model", "per_image": 0.04, "effective_from": "2026-01-01"}`.
 
 ### 8. Cost centers: the CSV finance asks for
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/costcenters.png" alt="Export per cost center as CSV" width="100%">
+</p>
+
 
 ```bash
 giuggiai-meter export --month 2026-12 --centers centers.json   # {"shop-*": "Sales", "lab": "R&D"}
@@ -196,6 +229,11 @@ One row per cost center (`cost_center,projects,calls,cost_usd`), built from the 
 report total. Unmapped projects go to `unassigned`. The map can also live in the budgets file as `"cost_centers"`.
 
 ### 9. MCP: let the agent ask how much is left
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/mcp.png" alt="MCP server: agents ask how much budget is left" width="100%">
+</p>
+
 
 ```json
 {"mcpServers": {"giuggiai-meter": {"command": "giuggiai-meter", "args": ["mcp"]}}}
