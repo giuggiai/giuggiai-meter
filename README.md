@@ -227,6 +227,8 @@ giuggiai-meter export --month 2026-12 --centers centers.json   # {"shop-*": "Sal
 
 One row per cost center (`cost_center,projects,calls,cost_usd`), built from the monthly report: the column total is the
 report total. Unmapped projects go to `unassigned`. The map can also live in the budgets file as `"cost_centers"`.
+`--format json` writes the same rows as a JSON list of `{cost_center, projects, calls, cost_usd}` (`projects` is a list),
+with the same total.
 
 ### 9. MCP: let the agent ask how much is left
 
