@@ -45,6 +45,11 @@ def clean_row(row: object) -> dict:
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             raise BadRow(f"{k}: non-negative integer expected")
         out[k] = v
+    img = row.get("images")
+    if img is not None:
+        if isinstance(img, bool) or not isinstance(img, int) or img < 0:
+            raise BadRow("images: non-negative integer expected")
+        out["images"] = img or None
     if not out.get("request_id") or not out.get("slug"):
         raise BadRow("request_id and slug required")
     out.setdefault("created_at", _now())

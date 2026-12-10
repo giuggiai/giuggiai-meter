@@ -31,6 +31,7 @@ ROUTES: dict[tuple, frozenset] = {
     ("chat",): frozenset({"complete", "complete_async", "stream", "stream_async"}),  # Mistral (mistralai SDK)
     ("models",): frozenset({"generate_content", "generate_content_stream"}),         # Google genai
     ("aio", "models"): frozenset({"generate_content", "generate_content_stream"}),   # Google genai, async
+    ("images",): frozenset({"generate", "edit"}),                         # OpenAI image generation
 }
 STREAM_METHODS = frozenset({"stream", "stream_async", "generate_content_stream", "converse_stream", "chat_stream"})
 _RAW = frozenset({"with_raw_response", "with_streaming_response"})  # same methods, response wrapped by the SDK
@@ -83,6 +84,30 @@ def _record(meter: dict, resp, kwargs: dict) -> None:
                         workspace=meter["workspace"], fallback_model=model, source=meter.get("source"))
     except Exception as e:  # noqa: BLE001 - never break the caller
         _warn("wrap: logging failed", e)
+
+
+def _record_images(meter: dict, resp, kwargs: dict) -> None:
+    """Record an image generation response: the number of images, plus the tokens when the API reports them
+    (token-priced image models). Never raises."""
+    try:
+        import giuggiai_meter as gm  # looked up at call time
+
+        data = getattr(resp, "data", None)
+        if data is None and isinstance(resp, dict):
+            data = resp.get("data")
+        n = len(data) if isinstance(data, (list, tuple)) else int(kwargs.get("n") or 1)
+        usage = getattr(resp, "usage", None) or (resp.get("usage") if isinstance(resp, dict) else None) or {}
+
+        def tok(name):
+            v = getattr(usage, name, None)
+            return int((usage.get(name) if v is None and isinstance(usage, dict) else v) or 0)
+
+        model = _model(kwargs) or getattr(resp, "model", None)
+        gm.log_usage(meter["project"], provider=_provider(meter, model), model=model, input_tokens=tok("input_tokens"),
+                     output_tokens=tok("output_tokens"), request_id="gm-img-" + uuid.uuid4().hex,
+                     workspace=meter["workspace"], source=meter.get("source"), images=n)
+    except Exception as e:  # noqa: BLE001 - never break the caller
+        _warn("wrap: image logging failed", e)
 
 
 def _log(meter: dict, u: dict, kwargs: dict, request_id: str | None = None) -> None:
@@ -151,6 +176,10 @@ def _metered(fn, meter: dict, path: tuple = (), name: str = "", raw: str | None 
         return streaming
 
     def after(result, kwargs: dict, streaming: bool):
+        if path == ("images",):  # images: one row with the number of pictures (image streams are not recorded)
+            if not raw and not streaming:
+                _record_images(meter, result, kwargs)
+            return result
         if raw:
             return _raw_result(result, meter, kwargs, streaming, raw)
         if streaming:
@@ -557,7 +586,7 @@ class MeteredClient:
 
 
 def wrap(client, project: str, provider: str | None = None, workspace: str | None = None, budgets=None,
-         source: str | None = None):
+         source: str | None = None, agent: str | None = None):
     """Return `client` with automatic usage logging under `project`.
 
     Recorded calls (the SDK's response is returned unchanged):
@@ -588,12 +617,15 @@ def wrap(client, project: str, provider: str | None = None, workspace: str | Non
     `budgets` (True = the default budgets file, or a path, or a dict): every recorded call is checked first
     (see budgets.py). A blocked call raises `BudgetExceeded` without reaching the provider; a degraded call runs
     on the budget's `degrade_to` model. `source` labels the calls (an agent, a job) for budgets and reports
-    (default: $GIUGGIAI_METER_SOURCE). When usage goes to a remote ingest ($GIUGGIAI_METER_URL), the check asks
+    (default: the innermost `gm.agent(...)` block, then $GIUGGIAI_METER_AGENT, then $GIUGGIAI_METER_SOURCE); `agent`
+    is the same label under its agent name. Image generation (`client.images.generate` / `.edit`) is recorded with
+    the number of images (priced with `per_image`) and the tokens when the API reports them. When usage goes to a remote ingest ($GIUGGIAI_METER_URL), the check asks
     that server (check_remote): its budgets decide, and if it cannot answer, the budgets' fail mode applies.
     """
     if isinstance(client, MeteredClient):
         client = client.__wrapped__
-    meter = {"project": str(project), "workspace": workspace, "budgets": budgets, "source": source,
+    meter = {"project": str(project), "workspace": workspace, "budgets": budgets,
+             "source": source if source is not None else agent,
              "provider": providers.normalize(provider) if provider else detect_provider(client),
              "class_hint": None}
     with contextlib.suppress(Exception):

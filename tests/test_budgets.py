@@ -29,7 +29,7 @@ def chk(config, **kw):
 # ------------------------------------------------------------------ schema v2
 
 def test_schema_version():
-    assert gm.SCHEMA_VERSION == 2
+    assert gm.SCHEMA_VERSION == 3
 
 
 def test_migrate_is_additive_and_idempotent(tmp_path):

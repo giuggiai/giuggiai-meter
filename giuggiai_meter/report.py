@@ -9,24 +9,103 @@ from collections import defaultdict
 from . import connect
 from . import prices as P
 
+_BY = {"project": ("slug", "provider"), "model": ("provider", "model"), "agent": ("source",), "provider": ("provider",)}
 
-def monthly(month: str, price_idx: dict, db: str | None = None) -> list[dict]:
-    """Rows {slug, provider, calls, input_tokens, output_tokens, cost_usd, unpriced_calls} for YYYY-MM."""
+
+def monthly(month: str, price_idx: dict, db: str | None = None, by: str = "project") -> list[dict]:
+    """Cost rows for YYYY-MM. by="project" (default): {slug, provider, calls, input_tokens, output_tokens, cost_usd,
+    unpriced_calls}; by="model": {provider, model, ...}; by="agent": {agent, ...}; by="provider": {provider, ...}."""
+    if by not in _BY:
+        raise ValueError(f"by must be one of {sorted(_BY)}")
     agg: dict[tuple, dict] = defaultdict(lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0,
                                                     "cost_usd": 0.0, "unpriced_calls": 0})
     with contextlib.closing(connect(db)) as c:
         rows = c.execute("SELECT slug, provider, model, log_time, input_tokens, output_tokens, cache_creation_tokens, "
-                         "cache_read_tokens FROM usage WHERE substr(log_time, 1, 7) = ?", (month,)).fetchall()
-    for slug, provider, model, t, it, ot, cw, cr in rows:
+                         "cache_read_tokens, images, source FROM usage WHERE substr(log_time, 1, 7) = ?", (month,)).fetchall()
+    for slug, provider, model, t, it, ot, cw, cr, img, src in rows:
         price = P.pick(price_idx, model, (t or "")[:10], provider)
-        a = agg[(slug, provider or "?")]
+        val = {"slug": slug, "provider": provider or "?", "model": model or "?", "source": src or "?"}
+        a = agg[tuple(val[k] for k in _BY[by])]
         a["calls"] += 1
         a["input_tokens"] += it or 0
         a["output_tokens"] += ot or 0
-        a["cost_usd"] += P.cost(price, it or 0, ot or 0, cw or 0, cr or 0)
+        a["cost_usd"] += P.cost(price, it or 0, ot or 0, cw or 0, cr or 0, img or 0)
         a["unpriced_calls"] += 0 if price else 1
-    return [{"slug": s, "provider": p, **{k: (round(v, 4) if k == "cost_usd" else v) for k, v in a.items()}}
-            for (s, p), a in sorted(agg.items())]
+    names = ["agent" if k == "source" else k for k in _BY[by]]
+    return [{**dict(zip(names, key)), **{k: (round(v, 4) if k == "cost_usd" else v) for k, v in a.items()}}
+            for key, a in sorted(agg.items())]
+
+
+def by_agent(price_idx: dict, db: str | None = None, month: str | None = None) -> list[dict]:
+    """Cost per agent (the `source` label, see gm.agent) and per ACCEPTED result.
+
+    Rows {agent, calls, cost, units, accepted, cost_per_accepted}: cost is the list cost in USD of every call of the
+    agent; units are the distinct units of work (gm.unit) it worked on; accepted are those with
+    gm.outcome(..., accepted=True); cost_per_accepted = cost / accepted (None when nothing was accepted).
+    A unit worked on by two agents counts for both."""
+    q = ("SELECT u.source, u.unit_id, u.provider, u.model, u.log_time, u.input_tokens, u.output_tokens, "
+         "u.cache_creation_tokens, u.cache_read_tokens, u.images, o.accepted FROM usage u "
+         "LEFT JOIN outcomes o ON o.unit_id = u.unit_id")
+    args: list = []
+    if month:
+        q += " WHERE substr(u.log_time, 1, 7) = ?"
+        args.append(month)
+    with contextlib.closing(connect(db)) as c:
+        rows = c.execute(q, args).fetchall()
+    agg: dict[str, dict] = defaultdict(lambda: {"calls": 0, "cost": 0.0, "units": set(), "accepted": set()})
+    for src, uid, prov, model, t, it, ot, cw, cr, img, acc in rows:
+        a = agg[src or "?"]
+        a["calls"] += 1
+        a["cost"] += P.cost(P.pick(price_idx, model, (t or "")[:10], prov), it or 0, ot or 0, cw or 0, cr or 0, img or 0)
+        if uid is not None:
+            a["units"].add(uid)
+            if acc:
+                a["accepted"].add(uid)
+    out = []
+    for name, a in sorted(agg.items()):
+        n_acc = len(a["accepted"])
+        out.append({"agent": name, "calls": a["calls"], "cost": round(a["cost"], 6), "units": len(a["units"]),
+                    "accepted": n_acc, "cost_per_accepted": round(a["cost"] / n_acc, 6) if n_acc else None})
+    return out
+
+
+def cost_center_of(project: str, centers: dict) -> str:
+    """The cost center of a project: exact name first, then the first matching shell pattern, else "unassigned"."""
+    import fnmatch
+
+    if project in centers:
+        return str(centers[project])
+    for pat, cc in centers.items():
+        if fnmatch.fnmatchcase(project, pat):
+            return str(cc)
+    return "unassigned"
+
+
+def export(month: str, price_idx: dict, db: str | None = None, by: str = "cost_center", centers: dict | None = None) -> str:
+    """CSV for finance (chargeback). by="cost_center": {cost_center, projects, calls, cost_usd}, built from the
+    monthly report rows, so the column total equals the report total. `centers` maps project names or shell
+    patterns to cost centers (default: "cost_centers" in the budgets file); unmapped projects go to "unassigned"."""
+    if by != "cost_center":
+        raise ValueError("by must be cost_center")
+    if centers is None:
+        from .budgets import budgets_path
+
+        try:
+            import json as _json
+            from pathlib import Path as _Path
+
+            centers = _json.loads(_Path(budgets_path()).read_text(encoding="utf-8")).get("cost_centers") or {}
+        except (OSError, ValueError):
+            centers = {}
+    agg: dict[str, dict] = defaultdict(lambda: {"projects": set(), "calls": 0, "cost_usd": 0.0})
+    for r in monthly(month, price_idx, db):
+        a = agg[cost_center_of(r["slug"], centers)]
+        a["projects"].add(r["slug"])
+        a["calls"] += r["calls"]
+        a["cost_usd"] += r["cost_usd"]
+    rows = [{"cost_center": cc, "projects": " ".join(sorted(a["projects"])), "calls": a["calls"],
+             "cost_usd": round(a["cost_usd"], 4)} for cc, a in sorted(agg.items())]
+    return to_csv(rows) if rows else "cost_center,projects,calls,cost_usd\n"
 
 
 def unpriced(month: str, price_idx: dict, db: str | None = None) -> list[dict]:
