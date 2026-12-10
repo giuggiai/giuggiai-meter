@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/giuggiai/giuggiai-meter/actions/workflows/ci.yml"><img src="https://github.com/giuggiai/giuggiai-meter/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://github.com/giuggiai/giuggiai-meter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F6B4F" alt="MIT license"></a>
+  <a href="https://pypi.org/project/giuggiai-meter/"><img src="https://img.shields.io/pypi/v/giuggiai-meter?color=2F6B4F" alt="PyPI version"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-15171C" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/dependencies-0-F2C94C" alt="Zero runtime dependencies">
   <a href="https://giuggiai.github.io/giuggiai-meter/"><img src="https://img.shields.io/badge/docs-website-5BB4D9" alt="Documentation website"></a>
@@ -203,6 +204,7 @@ report total. Unmapped projects go to `unassigned`. The map can also live in the
 A read-only MCP server on stdio, with no dependency: `spend` (calls and cost per project / agent / period),
 `budget_left` (what the budgets say about the next call) and `top_models` (the models that cost most this month).
 Agents built with Claude, OpenAI or any MCP client can check their own budget before a long task.
+Try agents, allowed models and MCP together: `python examples/agents_and_mcp.py`.
 
 ## How it works
 

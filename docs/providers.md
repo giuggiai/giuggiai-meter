@@ -6,6 +6,7 @@
 |---|---|---|---|
 | OpenAI | `openai.OpenAI()` / `AsyncOpenAI()` | `chat.completions.create/parse`, `responses.create/parse` | SDK class, `api.openai.com` |
 | Azure OpenAI | `openai.AzureOpenAI()` | same as OpenAI | `*.openai.azure.com` |
+| OpenAI images (0.3) | `openai.OpenAI()` | `images.generate`, `images.edit` (number of images + tokens when reported; priced with `per_image`) | same as OpenAI |
 | Anthropic | `anthropic.Anthropic()` / `AsyncAnthropic()` | `messages.create`, `beta.messages.create` | SDK class |
 | Google Gemini | `google.genai.Client()` | `models.generate_content`, `aio.models.generate_content` | SDK class, `generativelanguage.googleapis.com`, Vertex |
 | xAI Grok | `OpenAI(base_url="https://api.x.ai/v1")` | OpenAI methods | `x.ai` |
