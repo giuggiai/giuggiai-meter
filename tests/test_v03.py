@@ -199,6 +199,35 @@ def test_export_cost_centers_total_equals_report(tmp_path, capsys):
     assert "Sales,shop-api shop-web,2,3.0" in capsys.readouterr().out
 
 
+def test_export_json_total_equals_csv_and_report(tmp_path, capsys):
+    for proj, n in (("shop-api", 1), ("shop-web", 2), ("lab", 3), ("misc", 4)):
+        gm.log_usage(proj, provider="OpenAI", model="m", input_tokens=n)
+    f = tmp_path / "cc.json"
+    f.write_text(json.dumps({"lab": "R&D", "shop-*": "Sales"}))
+    assert main(["export", "--month", MONTH, "--centers", str(f)]) == 0
+    csv_lines = capsys.readouterr().out.strip().splitlines()[1:]
+    csv_total = sum(float(line.split(",")[-1]) for line in csv_lines)
+    assert main(["export", "--month", MONTH, "--centers", str(f), "--format", "json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows == [
+        {"cost_center": "R&D", "projects": ["lab"], "calls": 1, "cost_usd": 3.0},
+        {"cost_center": "Sales", "projects": ["shop-api", "shop-web"], "calls": 2, "cost_usd": 3.0},
+        {"cost_center": "unassigned", "projects": ["misc"], "calls": 1, "cost_usd": 4.0},
+    ]
+    json_total = sum(r["cost_usd"] for r in rows)
+    report_total = sum(r["cost_usd"] for r in R.monthly(MONTH, IDX))
+    assert json_total == pytest.approx(csv_total, abs=1e-9)
+    assert json_total == pytest.approx(report_total, abs=1e-9)
+
+
+def test_export_json_empty_month_and_bad_format():
+    assert json.loads(R.export("1999-01", IDX, centers={}, fmt="json")) == []
+    with pytest.raises(ValueError):
+        R.export(MONTH, IDX, centers={}, fmt="xml")
+    with pytest.raises(SystemExit):
+        main(["export", "--format", "xml"])
+
+
 # ---------------------------------------------------------------- MCP
 
 def _talk(*msgs):
