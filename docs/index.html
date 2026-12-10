@@ -78,6 +78,14 @@ client = gm.wrap(OpenAI(), project="support-bot")</pre>
 <div class="card"><b>Allowed models</b>A call on a model outside your list never reaches the provider.</div>
 <div class="card"><b>Images and cost centers</b>Image generation priced per picture; a CSV per cost center for finance.</div>
 </div>
+<img src="assets/v03/terminal.gif" alt="giuggiai-meter in the terminal" loading="lazy">
+<img src="assets/v03/agents.png" alt="Cost per agent and per accepted result" loading="lazy">
+<img src="assets/v03/budgets.png" alt="Budgets before the call" loading="lazy">
+<img src="assets/v03/models.png" alt="Allowed models" loading="lazy">
+<img src="assets/v03/mcp.png" alt="MCP server for agents" loading="lazy">
+<img src="assets/v03/images.png" alt="Image generation priced per picture" loading="lazy">
+<img src="assets/v03/costcenters.png" alt="Export per cost center" loading="lazy">
+<img src="assets/v03/reconcile.png" alt="Month closed against the real bill" loading="lazy">
 <pre>with gm.agent("researcher"):
     client.messages.create(...)
 
