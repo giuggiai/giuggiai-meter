@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- HTML reports show monthly costs per agent and per accepted result when calls have agent labels. The demo includes labelled support agents.
+
 ## [0.3.0] - 2026-12-10
 
 Built from running the meter on a fleet of 40+ AI agents since June 2026: the questions that kept coming up were

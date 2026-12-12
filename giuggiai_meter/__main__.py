@@ -137,7 +137,7 @@ def demo_governance_rows(month: str, seed: int = 11) -> tuple[list[dict], list[t
             rows.append({"request_id": f"gm-demo-unit-{uid}", "log_time": t, "slug": "support-bot",
                          "provider": "Anthropic" if model == "example-large" else "OpenAI", "model": model,
                          "input_tokens": rnd.randint(i0, i1), "output_tokens": rnd.randint(300, 900),
-                         "cache_creation_tokens": 0, "cache_read_tokens": 0, "workspace": None, "source": "demo",
+                         "cache_creation_tokens": 0, "cache_read_tokens": 0, "workspace": None, "source": model.replace("example-", "support-"),
                          "created_at": t, "unit_id": uid, "unit_kind": "support-reply"})
             outcomes.append((uid, rnd.random() < rate))
     return rows, outcomes
@@ -172,12 +172,13 @@ def cmd_demo(out_path: str, month: str) -> int:
             outcome(uid, ok, kind="support-reply", db=db)
         rows = R.monthly(month, idx, db)
         missing = R.unpriced(month, idx, db)
+        agents = R.by_agent(idx, db, month=month)
         gov = governance_for(month, idx, DEMO_BUDGETS, db)
     computed = {r["provider"]: r["computed_usd"] for r in R.reconcile(rows, {})}
     # pretend console totals: one matches, one is a little higher (unmetered calls), one has no figure
     official = {"Anthropic": round(computed.get("Anthropic", 0) * 1.02, 2), "OpenAI": round(computed.get("OpenAI", 0) * 1.18, 2)}
     html = R.to_html(rows, month, R.reconcile(rows, official), missing, title=f"Demo · LLM costs · {month_label(month)}",
-                     governance=gov)
+                     governance=gov, agents=agents)
     print(R.to_table(rows))
     print(f"\nDemo report (fake data, example prices): {_write(out_path, html)}")
     return 0
@@ -336,7 +337,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.html:
             rec = R.reconcile(rows, official) if official else None
             gov = governance_for(a.month, idx, a.budgets) if a.budgets else None
-            print(_write(a.html, R.to_html(rows, a.month, rec, R.unpriced(a.month, idx), governance=gov)))
+            agents = R.by_agent(idx, month=a.month)
+            print(_write(a.html, R.to_html(rows, a.month, rec, R.unpriced(a.month, idx), governance=gov, agents=agents)))
         else:
             out = rows if a.by == "project" else R.monthly(a.month, idx, by=a.by)
             print(R.to_csv(out) if a.csv else R.to_table(out))
