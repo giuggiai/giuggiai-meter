@@ -184,11 +184,12 @@ def _governance(g: dict) -> list[str]:
 
 def to_html(rows: list[dict], month: str, reconciliation: list[dict] | None = None,
             unpriced: list[dict] | None = None, title: str | None = None, generated_at: str | None = None,
-            governance: dict | None = None) -> str:
+            governance: dict | None = None, agents: list[dict] | None = None) -> str:
     """Render the monthly report as one self-contained HTML page (inline CSS, no scripts, no external resources).
 
     rows: output of report.monthly(); reconciliation: output of report.reconcile() (optional);
     unpriced: output of report.unpriced() (optional). Every value taken from the data is HTML-escaped.
+    agents: output of report.by_agent() for the same month (optional).
     governance (optional): {"budgets": forecast.status(...), "plans": report.plans(...), "units": report.units(...),
     "advice": text} adds the Budgets, Forecast, Plans and Cost per result sections.
     """
@@ -321,6 +322,18 @@ def to_html(rows: list[dict], month: str, reconciliation: list[dict] | None = No
         out.append(f'</tbody><tfoot><tr><td>Total</td><td></td><td class="num">{_int(calls)}</td>'
                    f'<td class="num">{_int(tin)}</td><td class="num">{_int(tout)}</td><td class="num">{_usd(total)}</td>'
                    f'<td class="num">{_int(n_unpriced)}</td></tr></tfoot></table></div></section>')
+
+    if agents and any(a["agent"] != "?" for a in agents):
+        out.append('<section id="agents"><h2>Cost per agent <span>list prices in USD</span></h2>'
+                   '<div class="scroll"><table><thead><tr><th>Agent</th><th class="num">Calls</th>'
+                   '<th class="num">Cost</th><th class="num">Units</th><th class="num">Accepted</th>'
+                   '<th class="num">Cost / accepted</th></tr></thead><tbody>')
+        for a in agents:
+            out.append(f'<tr><td>{e(a["agent"])}</td><td class="num">{_int(a["calls"])}</td>'
+                       f'<td class="num">{_usd(a["cost"])}</td><td class="num">{_int(a["units"])}</td>'
+                       f'<td class="num">{_int(a["accepted"])}</td>'
+                       f'<td class="num">{_usd(a["cost_per_accepted"])}</td></tr>')
+        out.append("</tbody></table></div></section>")
 
     if governance:
         out += _governance(governance)
