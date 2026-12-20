@@ -265,6 +265,27 @@ def test_cli_report_html(tmp_path, capsys):
         main(["report", "--month", "2026-03", "--html", str(out), "--official", "OpenAI"])
 
 
+def test_html_agent_costs_only_for_labelled_months(tmp_path):
+    out = tmp_path / "report.html"
+    args = ["report", "--month", "2026-03", "--html", str(out)]
+    gm.log_usage("p", "OpenAI", "model-a", 1_000_000, agent="", log_time="2026-03-05 10:00:00")
+    gm.log_usage("p", "OpenAI", "model-a", 1_000_000, agent="other-month", log_time="2026-04-01 10:00:00")
+    assert main(args) == 0
+    assert 'id="agents"' not in out.read_text(encoding="utf-8")
+
+    for uid in ("first", "second"):
+        gm.log_usage("p", "OpenAI", "model-a", 1_000_000, agent="<writer>", unit_id=uid,
+                     log_time="2026-03-06 10:00:00")
+        gm.outcome(uid, accepted=True)
+    assert main(args) == 0
+    section = out.read_text(encoding="utf-8").split('id="agents"', 1)[1].split("</section>", 1)[0]
+    assert "&lt;writer&gt;" in section and "<writer>" not in section
+    assert "other-month" not in section
+    writer = section.split("&lt;writer&gt;", 1)[1].split("</tr>", 1)[0]
+    assert "$2.00" in writer and "$1.00" in writer
+    assert "—" in section  # no accepted results for unlabelled calls
+
+
 # ---------- init / demo / version ----------
 
 def test_init_creates_and_never_overwrites(tmp_path, capsys):
@@ -289,6 +310,7 @@ def test_demo_writes_html_in_current_folder(tmp_path, monkeypatch, capsys):
     assert main(["demo"]) == 0
     f = tmp_path / "giuggiai-meter-demo.html"
     html = f.read_text()
+    assert 'id="agents"' in html and 'support-large' in html
     assert "newsletter-bot" in html and "Reconciliation" in html and "example-unlisted" in html
     assert str(f.resolve()) in capsys.readouterr().out
     assert not os.path.exists(os.environ["GIUGGIAI_METER_DB"])  # the demo never touches the real database
