@@ -12,7 +12,7 @@
   plans      [--month YYYY-MM] [--budgets FILE]             subscription plans: list-price value vs monthly fee
   migrate    [--db FILE]                                    upgrade the database schema (additive, safe to repeat)
   agents     [--month YYYY-MM] [--csv]                      cost per agent and per accepted result
-  export     --month YYYY-MM [--centers FILE]               CSV per cost center for finance (chargeback)
+  export     --month YYYY-MM [--centers FILE] [--format csv|json]   CSV or JSON per cost center for finance (chargeback)
   mcp                                                       MCP server on stdio: spend, budget_left, top_models
 """
 from __future__ import annotations
@@ -241,10 +241,11 @@ def main(argv: list[str] | None = None) -> int:
     ag.add_argument("--month")
     ag.add_argument("--csv", action="store_true")
     ag.add_argument("--prices")
-    ex = sub.add_parser("export", help="CSV per cost center (chargeback)")
+    ex = sub.add_parser("export", help="CSV or JSON per cost center (chargeback)")
     ex.add_argument("--month", default=this_month)
     ex.add_argument("--prices")
     ex.add_argument("--centers", help="JSON file {project or pattern: cost center} (default: cost_centers in the budgets file)")
+    ex.add_argument("--format", choices=("csv", "json"), default="csv", help="output format (default: csv)")
     sub.add_parser("mcp", help="MCP server on stdio (spend, budget_left, top_models)")
     a = ap.parse_args(argv)
 
@@ -320,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"cost centers file unreadable: {e}") from None
             if not isinstance(centers, dict):
                 raise SystemExit("cost centers file must be a JSON object {project or pattern: cost center}")
-        sys.stdout.write(R.export(a.month, idx, centers=centers))
+        sys.stdout.write(R.export(a.month, idx, centers=centers, fmt=a.format))
         return 0
     if a.cmd == "ingest":
         from .ingest import serve

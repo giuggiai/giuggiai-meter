@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `giuggiai-meter export --format csv|json` (default `csv`): JSON is a list of `{cost_center, projects, calls, cost_usd}`
+  (`projects` as a list) with the same total as the CSV and the report (#20).
+
 ## [0.3.0] - 2026-12-10
 
 Built from running the meter on a fleet of 40+ AI agents since June 2026: the questions that kept coming up were

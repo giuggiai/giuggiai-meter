@@ -81,12 +81,16 @@ def cost_center_of(project: str, centers: dict) -> str:
     return "unassigned"
 
 
-def export(month: str, price_idx: dict, db: str | None = None, by: str = "cost_center", centers: dict | None = None) -> str:
-    """CSV for finance (chargeback). by="cost_center": {cost_center, projects, calls, cost_usd}, built from the
-    monthly report rows, so the column total equals the report total. `centers` maps project names or shell
-    patterns to cost centers (default: "cost_centers" in the budgets file); unmapped projects go to "unassigned"."""
+def export(month: str, price_idx: dict, db: str | None = None, by: str = "cost_center", centers: dict | None = None,
+           fmt: str = "csv") -> str:
+    """CSV (default) or JSON for finance (chargeback). by="cost_center": {cost_center, projects, calls, cost_usd}, built
+    from the monthly report rows, so the cost total equals the report total. `centers` maps project names or shell
+    patterns to cost centers (default: "cost_centers" in the budgets file); unmapped projects go to "unassigned".
+    fmt="json" gives a list of the same rows, with `projects` as a list of names instead of a space-separated string."""
     if by != "cost_center":
         raise ValueError("by must be cost_center")
+    if fmt not in ("csv", "json"):
+        raise ValueError("fmt must be csv or json")
     if centers is None:
         from .budgets import budgets_path
 
@@ -103,8 +107,13 @@ def export(month: str, price_idx: dict, db: str | None = None, by: str = "cost_c
         a["projects"].add(r["slug"])
         a["calls"] += r["calls"]
         a["cost_usd"] += r["cost_usd"]
-    rows = [{"cost_center": cc, "projects": " ".join(sorted(a["projects"])), "calls": a["calls"],
+    rows = [{"cost_center": cc, "projects": sorted(a["projects"]), "calls": a["calls"],
              "cost_usd": round(a["cost_usd"], 4)} for cc, a in sorted(agg.items())]
+    if fmt == "json":
+        import json as _json
+
+        return _json.dumps(rows, indent=2) + "\n"
+    rows = [{**r, "projects": " ".join(r["projects"])} for r in rows]
     return to_csv(rows) if rows else "cost_center,projects,calls,cost_usd\n"
 
 
