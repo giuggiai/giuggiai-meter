@@ -15,7 +15,7 @@ client.messages.create(...)
 ```
 
 - Wrap an OpenAI-compatible client once (`examples/wrap_openai.py`)
-- Record LangChain calls with a callback handler (`examples/langchain_callback.py`)
+- Record LangChain calls with a callback handler (`examples/langchain_callback.py`, tested with `langchain-core>=0.3.0`)
 <p align="center">
   <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/terminal.gif" alt="giuggiai-meter in the terminal: agents, cost-center export, MCP budget check" width="100%">
 </p>
