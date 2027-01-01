@@ -1,23 +1,21 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/cover.png" alt="giuggiai-meter — Every AI call counted. Every dollar reconciled." width="100%">
-</p>
+# giuggiai-meter
 
-<h1 align="center">giuggiai-meter</h1>
+Per-call LLM usage logging, per-project cost reports and monthly reconciliation.
 
-<p align="center">
-  <b>Know what each project and each agent spends on AI, stop it before it overspends, and check it against the bill.</b><br>
-  One line of code. Every major AI provider. Zero dependencies.
-</p>
+## Use it in your code
 
-<p align="center">
-  <a href="https://github.com/giuggiai/giuggiai-meter/actions/workflows/ci.yml"><img src="https://github.com/giuggiai/giuggiai-meter/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="https://github.com/giuggiai/giuggiai-meter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F6B4F" alt="MIT license"></a>
-  <a href="https://pypi.org/project/giuggiai-meter/"><img src="https://img.shields.io/pypi/v/giuggiai-meter?color=2F6B4F" alt="PyPI version"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-15171C" alt="Python 3.10 or newer">
-  <img src="https://img.shields.io/badge/dependencies-0-F2C94C" alt="Zero runtime dependencies">
-  <a href="https://giuggiai.github.io/giuggiai-meter/"><img src="https://img.shields.io/badge/docs-website-5BB4D9" alt="Documentation website"></a>
-</p>
+Wrap the client once and every call is recorded (Anthropic, OpenAI and every OpenAI-compatible API,
+Google Gemini, Mistral, Cohere, Amazon Bedrock, Ollama):
 
+```python
+import giuggiai_meter as gm
+
+client = gm.wrap(Anthropic(), project="my-project")
+client.messages.create(...)
+```
+
+- Wrap an OpenAI-compatible client once (`examples/wrap_openai.py`)
+- Record LangChain calls with a callback handler (`examples/langchain_callback.py`, tested with `langchain-core>=0.3.0`)
 <p align="center">
   <img src="https://raw.githubusercontent.com/giuggiai/giuggiai-meter/main/docs/assets/v03/terminal.gif" alt="giuggiai-meter in the terminal: agents, cost-center export, MCP budget check" width="100%">
 </p>
